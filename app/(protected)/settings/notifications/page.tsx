@@ -11,12 +11,12 @@ export default async function NotificationSettingsRoute() {
   if (!user) redirect("/login");
   const preferences = await prisma.user.findUniqueOrThrow({
     where: { id: user.id },
-    select: { emailNotifications: true, pushNotifications: true, notificationRadiusKm: true, locationUpdatedAt: true },
+    select: { emailNotifications: true, pushNotifications: true, notificationRadiusKm: true, locationUpdatedAt: true, latitude: true, longitude: true },
   });
   return <NotificationSettingsPage initialPreferences={{
     emailEnabled: preferences.emailNotifications,
     pushEnabled: preferences.pushNotifications,
     radiusKm: preferences.notificationRadiusKm,
-    hasStoredLocation: Boolean(preferences.locationUpdatedAt),
+    hasStoredLocation: Boolean(preferences.locationUpdatedAt && preferences.latitude != null && preferences.longitude != null),
   }} />;
 }

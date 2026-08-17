@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
 import type { Coordinates, LocationSource, LocationState } from "./types";
 
-export function useLocation(onNotice: (message: string) => void, authenticatedFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
-  const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
-  const [state, setState] = useState<LocationState>("idle");
-  const [source, setSource] = useState<LocationSource>(null);
-  const currentCoordinates = source === "current" ? coordinates : null;
+export function useLocation(onNotice: (message: string) => void, authenticatedFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, initialCoordinates: Coordinates | null = null) {
+  const [coordinates, setCoordinates] = useState<Coordinates | null>(initialCoordinates);
+  const [state, setState] = useState<LocationState>(initialCoordinates ? "ready" : "idle");
+  const [source, setSource] = useState<LocationSource>(initialCoordinates ? "stored" : null);
+  const currentCoordinates = source === "current" || source === "stored" ? coordinates : null;
 
   const requestCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {

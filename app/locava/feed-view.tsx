@@ -1,5 +1,5 @@
-import { timeAgo, timeLeft } from "./date-utils";
 import { Notice } from "./notice";
+import { ReportListSkeleton, ReportLocationCard } from "./report-location-card";
 import type { LocationState, Report } from "./types";
 
 type Props = {
@@ -47,8 +47,9 @@ export function FeedView(props: Props) {
           <span className="updated-now"><i /> Updated just now</span>
         </div>
         <div className="report-list" aria-busy={isLoading}>
+          {isLoading && <ReportListSkeleton />}
           {!isLoading && reports.length === 0 && <EmptyFeed onCreate={onCreateReport} />}
-          {reports.map((report) => <ReportCard key={report.id} report={report} onOpen={onOpenReport} />)}
+          {!isLoading && reports.map((report) => <ReportLocationCard key={report.id} report={report} onOpen={onOpenReport} />)}
         </div>
       </section>
       <FeedAside onCreate={onCreateReport} />
@@ -88,25 +89,6 @@ function ReportFilters({ hasLocation, radius, onRadiusChange, onRefresh }: Pick<
 
 function RefreshButton({ onClick }: { onClick: () => void }) {
   return <button className="refresh-button" onClick={onClick}>↻ <span>Refresh</span></button>;
-}
-
-function ReportCard({ report, onOpen }: { report: Report; onOpen: (report: Report) => void }) {
-  return (
-    <button className="report-card" onClick={() => onOpen(report)}>
-      <div className="report-icon"><span>⌖</span></div>
-      <div className="report-copy">
-        <div className="report-title-row"><h2>{report.title}</h2><span className={`time-left ${report.isExpired ? "expired" : ""}`}>{report.isExpired ? "Expired" : timeLeft(report.expiresAt)}</span></div>
-        {report.description && <p>{report.description}</p>}
-        <div className="report-meta">
-          <span>⌖ {report.locationLabel}</span><span>•</span>
-          <span>{report.distanceKm?.toFixed(1) ?? "—"} km away</span><span>•</span>
-          <span>{timeAgo(report.createdAt)}</span>
-          {report.isOwner && <span className="owner-label">Your report</span>}
-        </div>
-      </div>
-      <span className="chevron">›</span>
-    </button>
-  );
 }
 
 function EmptyFeed({ onCreate }: { onCreate: () => void }) {

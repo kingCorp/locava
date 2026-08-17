@@ -14,7 +14,7 @@ export type Report = {
 
 export type Coordinates = { latitude: number; longitude: number };
 export type LocationState = "idle" | "loading" | "ready" | "denied";
-export type LocationSource = "current" | "place" | null;
+export type LocationSource = "current" | "stored" | "place" | null;
 export type PlaceSuggestion = {
   placeId: string;
   text: string;
