@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { ThemeToggle } from "./theme-toggle";
 
 type Props = {
   email: string;
@@ -25,6 +26,7 @@ export function AuthView(props: Props) {
     <main className="access-page">
       <section className="access-card">
         <div className="brand-lockup"><span className="brand-mark">L</span><span>Locava</span></div>
+        <ThemeToggle className="access-theme-toggle" />
         <div className="access-copy">
           <p className="eyebrow">Your local live feed</p>
           <h1>Know what’s happening nearby.</h1>
@@ -67,4 +69,3 @@ export function AuthView(props: Props) {
 function ActivityCard({ className, color, title, detail }: { className: string; color: string; title: string; detail: string }) {
   return <div className={`floating-card ${className}`}><span className={`activity-dot ${color}`} /><div><b>{title}</b><small>{detail}</small></div></div>;
 }
-

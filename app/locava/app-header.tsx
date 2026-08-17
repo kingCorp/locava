@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "./types";
+import { ThemeToggle } from "./theme-toggle";
 
 export function AppHeader({ user }: { user: User }) {
   const pathname = usePathname();
@@ -26,8 +27,9 @@ export function AppHeader({ user }: { user: User }) {
             <NavLink href="/my-reports" isActive={pathname === "/my-reports"} icon="▤">My reports</NavLink>
             <NavLink href="/settings/notifications" isActive={pathname === "/settings/notifications"} icon="◇">Notifications</NavLink>
           </nav>
+          <ThemeToggle />
           <button
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-extrabold text-emerald-800 shadow-sm hover:border-emerald-300 hover:bg-emerald-50"
+            className="sign-out-button inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-extrabold text-emerald-800 shadow-sm hover:border-emerald-300 hover:bg-emerald-50"
             aria-label={`Sign out ${user.email}`}
             title={`Signed in as ${user.email}`}
             onClick={() => void signOut()}
