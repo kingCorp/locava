@@ -15,10 +15,12 @@ type Props = {
   onOpenReport: (report: Report) => void;
   onCreateReport: () => void;
   onDismissNotice: () => void;
+  pushState: "unsupported" | "available" | "enabled" | "denied" | "loading";
+  onEnablePush: () => void;
 };
 
 export function FeedView(props: Props) {
-  const { reports, radius, hasLocation, locationState, isLoading, notice, onRadiusChange, onRequestLocation, onRefresh, onOpenReport, onCreateReport, onDismissNotice } = props;
+  const { reports, radius, hasLocation, locationState, isLoading, notice, pushState, onRadiusChange, onRequestLocation, onRefresh, onOpenReport, onCreateReport, onDismissNotice, onEnablePush } = props;
   return (
     <div className="feed-layout">
       <section className="feed-main">
@@ -32,6 +34,13 @@ export function FeedView(props: Props) {
         </div>
         {!hasLocation && <LocationPrompt state={locationState} onRequest={onRequestLocation} />}
         <ReportFilters hasLocation={hasLocation} radius={radius} onRadiusChange={onRadiusChange} onRefresh={onRefresh} />
+        {hasLocation && pushState !== "enabled" && pushState !== "unsupported" && (
+          <div className="location-permission-card notification-permission-card">
+            <span className="permission-icon">♢</span>
+            <div><b>Get alerts for reports near you</b><p>Email alerts are active. Enable browser push notifications on this device too.</p></div>
+            <button disabled={pushState === "loading" || pushState === "denied"} onClick={onEnablePush}>{pushState === "loading" ? "Enabling…" : pushState === "denied" ? "Blocked" : "Enable alerts"}</button>
+          </div>
+        )}
         <Notice message={notice} onDismiss={onDismissNotice} />
         <div className="results-meta">
           <span><b>{reports.length} updates</b>{hasLocation && radius !== null ? ` within ${radius} km` : " sorted by newest"}</span>

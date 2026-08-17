@@ -1,7 +1,9 @@
 import type { Report } from "../../../generated/prisma/client";
+import { after } from "next/server";
 import { writeAudit } from "../../../lib/audit";
 import { getSession, isSameOrigin } from "../../../lib/auth";
 import { prisma } from "../../../lib/prisma";
+import { notifyNearbyUsers } from "../../../lib/notifications";
 import { apiPaginatedSuccess, apiSuccess, jsonError } from "../../../lib/request";
 import { readJson, reportSchema } from "../../../lib/validation";
 
@@ -98,5 +100,7 @@ export async function POST(request: Request) {
 
   const report = await prisma.report.create({ data: { ...parsed.data, userId: user.id, expiresAt: new Date(Date.now() + 60 * 60_000) } });
   await writeAudit({ request, action: "report.created", entityType: "report", entityId: report.id, actorUserId: user.id, actorEmail: user.email, metadata: { locationLabel: report.locationLabel } });
+  const appUrl = new URL(request.url).origin;
+  after(() => notifyNearbyUsers(report, appUrl));
   return apiSuccess({ report: responseReport(report, user.id, 0) }, "Report location created.", 201);
 }

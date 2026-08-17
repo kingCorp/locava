@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { Coordinates, LocationSource, LocationState } from "./types";
 
-export function useLocation(onNotice: (message: string) => void) {
+export function useLocation(onNotice: (message: string) => void, authenticatedFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [state, setState] = useState<LocationState>("idle");
   const [source, setSource] = useState<LocationSource>(null);
@@ -17,11 +17,24 @@ export function useLocation(onNotice: (message: string) => void) {
     setSource(null);
     setState("loading");
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setCoordinates({ latitude: coords.latitude, longitude: coords.longitude });
+      async ({ coords }) => {
+        const current = { latitude: coords.latitude, longitude: coords.longitude };
+        setCoordinates(current);
         setSource("current");
         setState("ready");
-        onNotice("Your current location will be used for this report.");
+        try {
+          if (authenticatedFetch) {
+            const response = await authenticatedFetch("/api/users/location", {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(current),
+            });
+            if (!response.ok) throw new Error("Could not save your location.");
+          }
+          onNotice("Your current location was saved for nearby alerts.");
+        } catch (error) {
+          onNotice(error instanceof Error ? error.message : "Could not save your location.");
+        }
       },
       () => {
         setState("denied");
@@ -29,7 +42,7 @@ export function useLocation(onNotice: (message: string) => void) {
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
-  }, [onNotice]);
+  }, [authenticatedFetch, onNotice]);
 
   function selectCoordinates(nextCoordinates: Coordinates) {
     setCoordinates(nextCoordinates);

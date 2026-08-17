@@ -34,3 +34,20 @@ export async function sendOtpEmail(email: string, code: string) {
     text: `Your Locava sign-in code is ${code}. It expires in 10 minutes.`,
   });
 }
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]!);
+}
+
+export async function sendNearbyReportEmail(email: string, report: { id: string; title: string; locationLabel: string }, distanceKm: number, appUrl: string) {
+  const from = process.env.EMAIL_FROM;
+  if (!from) throw new Error("EMAIL_FROM is not configured");
+  const reportUrl = `${appUrl}/reports/${report.id}`;
+  await mailTransport().sendMail({
+    from,
+    to: email,
+    subject: `New Locava report ${distanceKm.toFixed(1)} km away`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:32px;color:#15231f"><h1 style="font-size:24px">New report near you</h1><h2>${escapeHtml(report.title)}</h2><p>${escapeHtml(report.locationLabel)} · ${distanceKm.toFixed(1)} km away</p><a href="${reportUrl}" style="display:inline-block;padding:12px 18px;background:#157b5a;color:white;text-decoration:none;border-radius:10px">View report</a></div>`,
+    text: `${report.title} at ${report.locationLabel}, ${distanceKm.toFixed(1)} km away. View: ${reportUrl}`,
+  });
+}

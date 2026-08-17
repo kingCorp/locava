@@ -16,7 +16,7 @@ export function NewReportPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
   const authenticatedFetch = useAuthenticatedFetch();
-  const location = useLocation(setNotice);
+  const location = useLocation(setNotice, authenticatedFetch);
   const places = usePlaceSearch({
     locationLabel,
     currentCoordinates: location.currentCoordinates,

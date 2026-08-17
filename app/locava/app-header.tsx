@@ -21,6 +21,7 @@ export function AppHeader({ user }: { user: User }) {
       </Link>
       <div className="top-actions">
         <Link className={`my-reports-link ${pathname === "/my-reports" ? "active" : ""}`} href="/my-reports">My reports</Link>
+        <Link className={`my-reports-link ${pathname === "/settings/notifications" ? "active" : ""}`} href="/settings/notifications">Notifications</Link>
         <button className="avatar" aria-label="Sign out" title={`Sign out ${user.email}`} onClick={() => void signOut()}>{user.email.slice(0, 2)}</button>
       </div>
     </header>

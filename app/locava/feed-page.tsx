@@ -6,13 +6,25 @@ import { FeedView } from "./feed-view";
 import { useAuthenticatedFetch } from "./use-authenticated-fetch";
 import { useLocation } from "./use-location";
 import { useReportFeed } from "./use-report-feed";
+import { usePushNotifications } from "./use-push-notifications";
 
 export function FeedPage() {
   const [notice, setNotice] = useState("");
   const router = useRouter();
   const authenticatedFetch = useAuthenticatedFetch();
-  const location = useLocation(setNotice);
+  const location = useLocation(setNotice, authenticatedFetch);
   const feed = useReportFeed(location.currentCoordinates, setNotice, authenticatedFetch);
+  const push = usePushNotifications(setNotice, authenticatedFetch);
+
+  async function changeRadius(radius: number | null) {
+    feed.setRadius(radius);
+    if (!location.currentCoordinates || radius === null) return;
+    await authenticatedFetch("/api/users/location", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...location.currentCoordinates, radiusKm: radius }),
+    });
+  }
 
   return (
     <FeedView
@@ -22,12 +34,14 @@ export function FeedPage() {
       locationState={location.state}
       isLoading={feed.isLoading}
       notice={notice}
-      onRadiusChange={feed.setRadius}
+      onRadiusChange={(radius) => void changeRadius(radius)}
       onRequestLocation={location.requestCurrentLocation}
       onRefresh={() => void feed.loadReports()}
       onOpenReport={(report) => router.push(`/reports/${report.id}`)}
       onCreateReport={() => router.push("/reports/new")}
       onDismissNotice={() => setNotice("")}
+      pushState={push.state}
+      onEnablePush={() => void push.enable()}
     />
   );
 }
