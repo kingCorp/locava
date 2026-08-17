@@ -3,8 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 type Report = {
-  id: number;
-  phone: string;
+  id: string;
   title: string;
   description: string;
   latitude: number;
@@ -13,50 +12,14 @@ type Report = {
   createdAt: string;
   expiresAt: string;
   distanceKm?: number;
+  isOwner: boolean;
 };
 
 type Coordinates = { latitude: number; longitude: number };
 type View = "feed" | "detail" | "report";
 type PlaceSuggestion = { placeId: string; text: string; mainText: string; secondaryText: string };
-
-const DEMO_REPORTS: Report[] = [
-  {
-    id: -1,
-    phone: "demo",
-    title: "Traffic building up near the junction",
-    description: "Two lanes are moving slowly. The service lane is clearer for now.",
-    latitude: 6.5244,
-    longitude: 3.3792,
-    locationLabel: "Marina Road, Lagos Island",
-    createdAt: new Date(Date.now() - 12 * 60_000).toISOString(),
-    expiresAt: new Date(Date.now() + 48 * 60_000).toISOString(),
-    distanceKm: 1.2,
-  },
-  {
-    id: -2,
-    phone: "demo",
-    title: "Pop-up market is open",
-    description: "Food, handmade pieces and vintage stalls beside the community centre.",
-    latitude: 6.4281,
-    longitude: 3.4219,
-    locationLabel: "Admiralty Way, Lekki Phase 1",
-    createdAt: new Date(Date.now() - 27 * 60_000).toISOString(),
-    expiresAt: new Date(Date.now() + 33 * 60_000).toISOString(),
-    distanceKm: 3.8,
-  },
-  {
-    id: -3,
-    phone: "demo",
-    title: "Road partially flooded",
-    description: "Water is covering the left side of the road. Smaller cars are turning back.",
-    latitude: 6.4698,
-    longitude: 3.5852,
-    locationLabel: "Lekki–Epe Expressway, Ajah",
-    createdAt: new Date(Date.now() - 43 * 60_000).toISOString(),
-    expiresAt: new Date(Date.now() + 17 * 60_000).toISOString(),
-    distanceKm: 7.4,
-  },
-];
+type User = { id: string; email: string };
+type ApiResponse<T> = { data: T | null; errors: unknown; isSuccessful: boolean; message: string; statusCode: string };
 
 function timeAgo(date: string) {
   const minutes = Math.max(1, Math.floor((Date.now() - new Date(date).getTime()) / 60_000));
@@ -84,14 +47,18 @@ function MapPreview({ report }: { report: Report }) {
 }
 
 export function LocavaApp() {
-  const [phone, setPhone] = useState("");
-  const [phoneInput, setPhoneInput] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [emailInput, setEmailInput] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [authStep, setAuthStep] = useState<"email" | "otp">("email");
+  const [authLoading, setAuthLoading] = useState(true);
   const [view, setView] = useState<View>("feed");
   const [reports, setReports] = useState<Report[]>([]);
   const [selected, setSelected] = useState<Report | null>(null);
   const [radius, setRadius] = useState(10);
   const [coords, setCoords] = useState<Coordinates | null>(null);
   const [locationState, setLocationState] = useState<"idle" | "loading" | "ready" | "denied">("idle");
+  const [locationSource, setLocationSource] = useState<"current" | "place" | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
@@ -103,28 +70,41 @@ export function LocavaApp() {
   const [sessionToken, setSessionToken] = useState("");
 
   useEffect(() => {
-    const savedPhone = window.localStorage.getItem("locava-phone");
-    if (savedPhone) setPhone(savedPhone);
+    async function restoreSession() {
+      try {
+        const response = await fetch("/api/auth/me");
+        if (response.ok) setUser(((await response.json()) as ApiResponse<{ user: User }>).data?.user ?? null);
+      } finally {
+        setAuthLoading(false);
+      }
+    }
+    void restoreSession();
   }, []);
 
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
       setLocationState("denied");
+      setNotice("Location access is not supported by this browser.");
       return;
     }
     setLocationState("loading");
     navigator.geolocation.getCurrentPosition(
       ({ coords: position }) => {
         setCoords({ latitude: position.latitude, longitude: position.longitude });
+        setLocationSource("current");
         setLocationState("ready");
+        setNotice("Your current location will be used for this report.");
       },
-      () => setLocationState("denied"),
+      () => {
+        setLocationState("denied");
+        setNotice("Location permission was denied. Allow location access in your browser settings and try again.");
+      },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   }, []);
 
   const loadReports = useCallback(async () => {
-    if (!phone) return;
+    if (!user) return;
     setLoading(true);
     const params = new URLSearchParams({ radius: String(radius) });
     if (coords) {
@@ -133,22 +113,27 @@ export function LocavaApp() {
     }
     try {
       const response = await fetch(`/api/reports?${params}`);
-      const data = (await response.json()) as { reports?: Report[] };
-      setReports(data.reports ?? []);
+      if (response.status === 401) {
+        setUser(null);
+        return;
+      }
+      if (!response.ok) throw new Error("Unable to load updates");
+      const result = (await response.json()) as ApiResponse<{ reports: Report[] }>;
+      setReports(result.data?.reports ?? []);
     } catch {
-      setNotice("Live updates are temporarily unavailable. Showing sample reports.");
+      setNotice("Live updates are temporarily unavailable.");
     } finally {
       setLoading(false);
     }
-  }, [coords, phone, radius]);
+  }, [coords, user, radius]);
 
   useEffect(() => {
-    loadReports();
+    const timer = window.setTimeout(loadReports, 0);
+    return () => window.clearTimeout(timer);
   }, [loadReports]);
 
   useEffect(() => {
     if (!placeSearchActive || locationLabel.trim().length < 2) {
-      setPlaceSuggestions([]);
       return;
     }
     const timer = window.setTimeout(async () => {
@@ -159,8 +144,8 @@ export function LocavaApp() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ input: locationLabel, sessionToken, ...coords }),
         });
-        const data = await response.json() as { suggestions?: PlaceSuggestion[] };
-        setPlaceSuggestions(response.ok ? data.suggestions ?? [] : []);
+        const result = await response.json() as ApiResponse<{ suggestions: PlaceSuggestion[] }>;
+        setPlaceSuggestions(response.ok ? result.data?.suggestions ?? [] : []);
       } catch {
         setPlaceSuggestions([]);
       } finally {
@@ -185,10 +170,11 @@ export function LocavaApp() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ placeId: suggestion.placeId, sessionToken }),
       });
-      const data = await response.json() as { place?: { label: string; latitude: number; longitude: number }; error?: string };
-      if (!response.ok || !data.place) throw new Error(data.error ?? "Could not select this location.");
-      setLocationLabel(data.place.label);
-      setCoords({ latitude: data.place.latitude, longitude: data.place.longitude });
+      const result = await response.json() as ApiResponse<{ place: { label: string; latitude: number; longitude: number } }>;
+      if (!response.ok || !result.data?.place) throw new Error(result.message || "Could not select this location.");
+      setLocationLabel(result.data.place.label);
+      setCoords({ latitude: result.data.place.latitude, longitude: result.data.place.longitude });
+      setLocationSource("place");
       setLocationState("ready");
       setSessionToken("");
     } catch (error) {
@@ -196,22 +182,62 @@ export function LocavaApp() {
     }
   }
 
-  const visibleReports = useMemo(() => {
-    const current = reports.length ? reports : DEMO_REPORTS;
-    return current.filter((report) => !report.distanceKm || report.distanceKm <= radius);
-  }, [reports, radius]);
+  const visibleReports = useMemo(() => reports.filter((report) => report.distanceKm === undefined || report.distanceKm <= radius), [reports, radius]);
 
-  function enterApp(event: FormEvent) {
-    event.preventDefault();
-    const cleaned = phoneInput.replace(/[^+\d]/g, "");
-    if (cleaned.length < 7) {
-      setNotice("Enter a valid phone number to continue.");
-      return;
-    }
-    window.localStorage.setItem("locava-phone", cleaned);
-    setPhone(cleaned);
+  async function sendOtp() {
+    setLoading(true);
     setNotice("");
+    try {
+      const response = await fetch("/api/auth/request-otp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: emailInput }) });
+      const result = await response.json() as ApiResponse<{ requiresOtp: boolean; isNewUser: boolean }>;
+      if (!response.ok) throw new Error(result.message || "Could not send your code.");
+      setAuthStep("otp");
+      setNotice(result.message);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not send your code.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function requestOtp(event: FormEvent) {
+    event.preventDefault();
+    void sendOtp();
+  }
+
+  async function verifyOtp(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/auth/verify-otp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: emailInput, code: otpInput }) });
+      const result = await response.json() as ApiResponse<{ user: User }>;
+      if (!response.ok || !result.data?.user) throw new Error(result.message || "That code could not be verified.");
+      setUser(result.data.user);
+      setOtpInput("");
+      setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "That code could not be verified.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function useCurrentLocation() {
+    if (locationSource === "place") {
+      setLocationLabel("");
+      setPlaceSuggestions([]);
+    }
     requestLocation();
+  }
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    setReports([]);
+    setSelected(null);
+    setView("feed");
+    setAuthStep("email");
   }
 
   async function createReport(event: FormEvent) {
@@ -226,11 +252,11 @@ export function LocavaApp() {
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone, title, description, locationLabel, ...coords }),
+        body: JSON.stringify({ title, description, locationLabel, ...coords }),
       });
-      const data = (await response.json()) as { report?: Report; error?: string };
-      if (!response.ok) throw new Error(data.error || "Could not publish this update");
-      setReports((current) => data.report ? [data.report, ...current] : current);
+      const result = (await response.json()) as ApiResponse<{ report: Report }>;
+      if (!response.ok || !result.data?.report) throw new Error(result.message || "Could not publish this update");
+      setReports((current) => [result.data!.report, ...current]);
       setTitle("");
       setDescription("");
       setLocationLabel("");
@@ -244,14 +270,10 @@ export function LocavaApp() {
   }
 
   async function deleteReport(report: Report) {
-    if (report.id < 0 || report.phone !== phone) return;
+    if (!report.isOwner) return;
     setLoading(true);
     try {
-      const response = await fetch(`/api/reports?id=${report.id}`, {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone }),
-      });
+      const response = await fetch(`/api/reports/${report.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete this report.");
       setReports((current) => current.filter((item) => item.id !== report.id));
       setSelected(null);
@@ -264,7 +286,26 @@ export function LocavaApp() {
     }
   }
 
-  if (!phone) {
+  async function openReport(report: Report) {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/reports/${report.id}`);
+      const result = await response.json() as ApiResponse<{ report: Report }>;
+      if (!response.ok || !result.data?.report) throw new Error(result.message || "Could not load this update.");
+      setSelected({ ...report, ...result.data.report });
+      setView("detail");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not load this update.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (authLoading) {
+    return <main className="auth-loading" role="status"><span className="brand-mark">L</span><p>Loading Locava…</p></main>;
+  }
+
+  if (!user) {
     return (
       <main className="access-page">
         <section className="access-card">
@@ -274,13 +315,21 @@ export function LocavaApp() {
             <h1>Know what’s happening nearby.</h1>
             <p>Real-time location updates, shared by people who are already there.</p>
           </div>
-          <form onSubmit={enterApp} className="access-form">
-            <label htmlFor="phone">Phone number</label>
-            <div className="phone-field"><span>+</span><input id="phone" inputMode="tel" autoComplete="tel" placeholder="234 800 000 0000" value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} /></div>
-            <button className="primary-button" type="submit">Continue to Locava <span>→</span></button>
-            <p className="form-note">No verification needed for this early version.</p>
+          {authStep === "email" ? <form onSubmit={requestOtp} className="access-form">
+            <label htmlFor="email">Email address</label>
+            <div className="phone-field"><span>@</span><input id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={emailInput} onChange={(e) => setEmailInput(e.target.value)} /></div>
+            <button disabled={loading} className="primary-button" type="submit">{loading ? "Sending code…" : "Continue with email"} <span>→</span></button>
+            <p className="form-note">We’ll email you a secure one-time sign-in code.</p>
             {notice && <p className="notice error">{notice}</p>}
-          </form>
+          </form> : <form onSubmit={verifyOtp} className="access-form otp-form">
+            <button type="button" className="auth-back" onClick={() => { setAuthStep("email"); setNotice(""); }}>← Change email</button>
+            <label htmlFor="otp">Enter your six-digit code</label>
+            <p className="otp-sent">Sent to <b>{emailInput}</b></p>
+            <input className="otp-input" id="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="000000" value={otpInput} onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))} />
+            <button disabled={loading || otpInput.length !== 6} className="primary-button" type="submit">{loading ? "Verifying…" : "Verify and sign in"} <span>→</span></button>
+            <button disabled={loading} type="button" className="resend-button" onClick={() => void sendOtp()}>Send a new code</button>
+            {notice && <p className={notice.startsWith("We sent") ? "notice" : "notice error"}>{notice}</p>}
+          </form>}
         </section>
         <aside className="access-visual" aria-hidden="true">
           <div className="pulse pulse-one" /><div className="pulse pulse-two" /><div className="pulse pulse-three" />
@@ -299,7 +348,7 @@ export function LocavaApp() {
         <button className="brand-lockup brand-button" onClick={() => { setView("feed"); setSelected(null); }}><span className="brand-mark">L</span><span>Locava</span></button>
         <div className="top-actions">
           <div className="location-chip"><span className="live-dot" /> {locationState === "ready" ? "Location active" : "Location unavailable"}</div>
-          <button className="avatar" title={phone} onClick={() => { window.localStorage.removeItem("locava-phone"); setPhone(""); }}>{phone.slice(-2)}</button>
+          <button className="avatar" aria-label="Sign out" title={`Sign out ${user.email}`} onClick={() => void signOut()}>{user.email.slice(0, 2)}</button>
         </div>
       </header>
 
@@ -317,8 +366,9 @@ export function LocavaApp() {
             {notice && <button className="notice" onClick={() => setNotice("")}>{notice}<span>×</span></button>}
             <div className="results-meta"><span><b>{visibleReports.length} updates</b> within {radius} km</span><span className="updated-now"><i /> Updated just now</span></div>
             <div className="report-list" aria-busy={loading}>
+              {!loading && visibleReports.length === 0 && <div className="empty-state"><span>⌖</span><h2>No live updates nearby</h2><p>Be the first to share something useful in your area.</p><button onClick={() => setView("report")}>Create an update</button></div>}
               {visibleReports.map((report) => (
-                <button className="report-card" key={report.id} onClick={() => { setSelected(report); setView("detail"); }}>
+                <button className="report-card" key={report.id} onClick={() => void openReport(report)}>
                   <div className="report-icon"><span>⌖</span></div>
                   <div className="report-copy"><div className="report-title-row"><h2>{report.title}</h2><span className="time-left">{timeLeft(report.expiresAt)}</span></div><p>{report.description}</p><div className="report-meta"><span>⌖ {report.locationLabel}</span><span>•</span><span>{report.distanceKm?.toFixed(1) ?? "—"} km away</span><span>•</span><span>{timeAgo(report.createdAt)}</span></div></div>
                   <span className="chevron">›</span>
@@ -342,7 +392,7 @@ export function LocavaApp() {
               <h1>{selected.title}</h1>
               <p className="detail-description">{selected.description}</p>
               <dl><div><dt>Location</dt><dd>{selected.locationLabel}</dd></div><div><dt>Reported</dt><dd>{timeAgo(selected.createdAt)}</dd></div><div><dt>Distance</dt><dd>{selected.distanceKm?.toFixed(1) ?? "—"} km away</dd></div><div><dt>Expires</dt><dd>{new Date(selected.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</dd></div></dl>
-              <div className="detail-actions"><a className="primary-button" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${selected.latitude},${selected.longitude}`}>Open in Google Maps ↗</a>{selected.phone === phone && selected.id > 0 && <button className="delete-button" disabled={loading} onClick={() => deleteReport(selected)}>Delete report</button>}</div>
+              <div className="detail-actions"><a className="primary-button" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${selected.latitude},${selected.longitude}`}>Open in Google Maps ↗</a>{selected.isOwner && <button className="delete-button" disabled={loading} onClick={() => deleteReport(selected)}>Delete report</button>}</div>
             </article>
             <div><MapPreview report={selected} /><p className="map-footnote">Map preview · Google Maps opens only when requested</p></div>
           </div>
@@ -361,7 +411,7 @@ export function LocavaApp() {
                 <label htmlFor="location-name">Location name</label>
                 <div className="place-input-wrap">
                   <span className="place-pin">⌖</span>
-                  <input id="location-name" role="combobox" aria-autocomplete="list" aria-expanded={placeSuggestions.length > 0} aria-controls="place-suggestions" autoComplete="off" maxLength={100} required placeholder="Search an area, street or landmark" value={locationLabel} onFocus={beginPlaceSearch} onChange={(e) => { setLocationLabel(e.target.value); beginPlaceSearch(); }} />
+                  <input id="location-name" role="combobox" aria-autocomplete="list" aria-expanded={placeSuggestions.length > 0} aria-controls="place-suggestions" autoComplete="off" maxLength={100} required placeholder="Search an area, street or landmark" value={locationLabel} onFocus={beginPlaceSearch} onChange={(e) => { setLocationLabel(e.target.value); if (e.target.value.trim().length < 2) setPlaceSuggestions([]); beginPlaceSearch(); }} />
                   {placeSearchLoading && <span className="place-spinner" aria-label="Finding locations" />}
                 </div>
                 {placeSearchActive && placeSuggestions.length > 0 && (
@@ -375,7 +425,7 @@ export function LocavaApp() {
                   </div>
                 )}
               </div>
-              <div className={`location-box ${locationState === "ready" ? "ready" : ""}`}><span className="locate-icon">⌖</span><div><b>{locationState === "ready" ? "Current location captured" : "Use your current location"}</b><small>{coords ? `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : "Locava only uses this point for your report."}</small></div><button type="button" onClick={requestLocation}>{locationState === "ready" ? "Update" : "Allow"}</button></div>
+              <div className={`location-box ${locationState === "ready" ? "ready" : ""}`}><span className="locate-icon">⌖</span><div><b>{locationState === "loading" ? "Getting your location…" : locationSource === "current" ? "Current location captured" : locationSource === "place" ? "Suggested place selected" : locationState === "denied" ? "Location permission needed" : "Use your current location"}</b><small>{coords ? `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` : locationState === "denied" ? "Enable location access in your browser settings, then try again." : "Allow Locava to use your current position for this report."}</small></div><button disabled={locationState === "loading"} type="button" onClick={useCurrentLocation}>{locationState === "loading" ? "Locating…" : locationSource === "current" ? "Update" : "Allow"}</button></div>
               {notice && <p className="notice error">{notice}</p>}
               <button disabled={loading} className="primary-button publish-button" type="submit">{loading ? "Publishing…" : "Publish for 1 hour"} <span>→</span></button>
             </form>
