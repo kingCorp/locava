@@ -5,7 +5,7 @@ Locava is a Next.js application for authenticated users to share temporary commu
 ## Features
 
 - Passwordless email authentication with six-digit, single-use OTPs
-- Signed JWT sessions stored in secure HTTP-only cookies
+- Short-lived JWT access sessions with 30-day trusted-device refresh tokens
 - PostgreSQL persistence with Drizzle ORM and migrations
 - Protected report collection and detail API routes
 - Report ownership enforcement and soft deletion
@@ -46,7 +46,7 @@ Report and Places routes require a valid Locava session. State-changing requests
 
 All endpoints return the same envelope with `data`, `errors`, `isSuccessful`, `message`, and a string `statusCode`. The report collection accepts `page` and `limit` query parameters and adds `pagination` containing `page`, `limit`, `total`, and `totalPages`.
 
-Both new and returning users verify ownership of their email with an OTP. The request response includes `isNewUser` so clients can adjust their messaging without weakening authentication.
+Both new and returning users verify ownership of their email with an OTP on a new browser. After verification, a hashed trusted-device token keeps that browser signed in for up to 30 days and transparently renews short-lived access JWTs. Explicit logout revokes the current device token. The OTP request response includes `isNewUser` so clients can adjust their messaging without weakening authentication.
 
 ## Database
 

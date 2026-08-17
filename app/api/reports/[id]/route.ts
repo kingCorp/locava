@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../../../../db";
 import { reports } from "../../../../db/schema";
 import { writeAudit } from "../../../../lib/audit";
@@ -19,9 +19,9 @@ export async function GET(_request: Request, context: RouteContext) {
   const { id } = await context.params;
   if (!validId(id)) return jsonError("Invalid report ID.", 400);
 
-  const [report] = await db.select().from(reports).where(and(eq(reports.id, id), isNull(reports.deletedAt), gt(reports.expiresAt, new Date()))).limit(1);
-  if (!report) return jsonError("Report not found.", 404);
-  return apiSuccess({ report: { id: report.id, title: report.title, description: report.description, latitude: report.latitude, longitude: report.longitude, locationLabel: report.locationLabel, createdAt: report.createdAt.toISOString(), expiresAt: report.expiresAt.toISOString(), isOwner: report.userId === user.id } }, "Report location retrieved.");
+  const [report] = await db.select().from(reports).where(and(eq(reports.id, id), isNull(reports.deletedAt))).limit(1);
+  if (!report || (report.expiresAt <= new Date() && report.userId !== user.id)) return jsonError("Report not found.", 404);
+  return apiSuccess({ report: { id: report.id, title: report.title, description: report.description, latitude: report.latitude, longitude: report.longitude, locationLabel: report.locationLabel, createdAt: report.createdAt.toISOString(), expiresAt: report.expiresAt.toISOString(), isOwner: report.userId === user.id, isExpired: report.expiresAt <= new Date() } }, "Report location retrieved.");
 }
 
 export async function DELETE(request: Request, context: RouteContext) {

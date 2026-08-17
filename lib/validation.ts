@@ -5,7 +5,7 @@ export const otpSchema = z.string().trim().regex(/^\d{6}$/);
 
 export const reportSchema = z.object({
   title: z.string().trim().min(3).max(70),
-  description: z.string().trim().min(5).max(300),
+  description: z.string().trim().max(300).default(""),
   locationLabel: z.string().trim().min(2).max(120),
   latitude: z.number().finite().min(-90).max(90),
   longitude: z.number().finite().min(-180).max(180),

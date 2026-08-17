@@ -20,6 +20,7 @@ function responseReport(report: typeof reports.$inferSelect, userId: string, dis
     expiresAt: report.expiresAt.toISOString(),
     distanceKm: distanceKm ?? undefined,
     isOwner: report.userId === userId,
+    isExpired: report.expiresAt.getTime() <= Date.now(),
   };
 }
 
@@ -33,13 +34,16 @@ export async function GET(request: Request) {
   const radius = Math.min(50, Math.max(1, Number(url.searchParams.get("radius")) || 10));
   const page = Math.max(1, Math.floor(Number(url.searchParams.get("page")) || 1));
   const limit = Math.min(50, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 20)));
+  const mine = url.searchParams.get("mine") === "true";
   const hasCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
-  const conditions = [gt(reports.expiresAt, new Date()), isNull(reports.deletedAt)];
+  const conditions = mine
+    ? [eq(reports.userId, user.id), isNull(reports.deletedAt)]
+    : [gt(reports.expiresAt, new Date()), isNull(reports.deletedAt)];
   const distanceSql = hasCoordinates
     ? sql<number>`6371 * acos(least(1, greatest(-1, sin(radians(${latitude})) * sin(radians(${reports.latitude})) + cos(radians(${latitude})) * cos(radians(${reports.latitude})) * cos(radians(${reports.longitude}) - radians(${longitude})))))`
     : sql<number | null>`null`;
 
-  if (hasCoordinates) {
+  if (hasCoordinates && !mine) {
     const latDelta = radius / 111;
     const lonDelta = radius / Math.max(30, 111 * Math.cos(latitude * Math.PI / 180));
     conditions.push(gte(reports.latitude, latitude - latDelta), lte(reports.latitude, latitude + latDelta), gte(reports.longitude, longitude - lonDelta), lte(reports.longitude, longitude + lonDelta), lte(distanceSql, radius));

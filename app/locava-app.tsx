@@ -13,10 +13,11 @@ type Report = {
   expiresAt: string;
   distanceKm?: number;
   isOwner: boolean;
+  isExpired: boolean;
 };
 
 type Coordinates = { latitude: number; longitude: number };
-type View = "feed" | "detail" | "report";
+type View = "feed" | "detail" | "report" | "my-reports";
 type PlaceSuggestion = { placeId: string; text: string; mainText: string; secondaryText: string };
 type User = { id: string; email: string };
 type ApiResponse<T> = { data: T | null; errors: unknown; isSuccessful: boolean; message: string; statusCode: string };
@@ -53,7 +54,9 @@ export function LocavaApp() {
   const [authStep, setAuthStep] = useState<"email" | "otp">("email");
   const [authLoading, setAuthLoading] = useState(true);
   const [view, setView] = useState<View>("feed");
+  const [detailReturn, setDetailReturn] = useState<"feed" | "my-reports">("feed");
   const [reports, setReports] = useState<Report[]>([]);
+  const [myReports, setMyReports] = useState<Report[]>([]);
   const [selected, setSelected] = useState<Report | null>(null);
   const [radius, setRadius] = useState(10);
   const [coords, setCoords] = useState<Coordinates | null>(null);
@@ -68,6 +71,26 @@ export function LocavaApp() {
   const [placeSearchActive, setPlaceSearchActive] = useState(false);
   const [placeSearchLoading, setPlaceSearchLoading] = useState(false);
   const [sessionToken, setSessionToken] = useState("");
+  const currentCoords = locationSource === "current" ? coords : null;
+
+  const resetSession = useCallback((message?: string) => {
+    setUser(null);
+    setReports([]);
+    setMyReports([]);
+    setSelected(null);
+    setView("feed");
+    setAuthStep("email");
+    setNotice(message ?? "");
+  }, []);
+
+  const authenticatedFetch = useCallback(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await fetch(input, init);
+    if (response.status === 401) {
+      resetSession("Your session has expired. Enter your email to sign in again.");
+      throw new Error("Your session has expired.");
+    }
+    return response;
+  }, [resetSession]);
 
   useEffect(() => {
     async function restoreSession() {
@@ -107,30 +130,48 @@ export function LocavaApp() {
     if (!user) return;
     setLoading(true);
     const params = new URLSearchParams({ radius: String(radius) });
-    if (coords) {
-      params.set("latitude", String(coords.latitude));
-      params.set("longitude", String(coords.longitude));
+    if (currentCoords) {
+      params.set("latitude", String(currentCoords.latitude));
+      params.set("longitude", String(currentCoords.longitude));
     }
     try {
-      const response = await fetch(`/api/reports?${params}`);
-      if (response.status === 401) {
-        setUser(null);
-        return;
-      }
+      const response = await authenticatedFetch(`/api/reports?${params}`);
       if (!response.ok) throw new Error("Unable to load updates");
       const result = (await response.json()) as ApiResponse<{ reports: Report[] }>;
       setReports(result.data?.reports ?? []);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === "Your session has expired.") return;
       setNotice("Live updates are temporarily unavailable.");
     } finally {
       setLoading(false);
     }
-  }, [coords, user, radius]);
+  }, [authenticatedFetch, currentCoords, user, radius]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadReports, 0);
     return () => window.clearTimeout(timer);
   }, [loadReports]);
+
+  const loadMyReports = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const response = await authenticatedFetch("/api/reports?mine=true&page=1&limit=50");
+      const result = await response.json() as ApiResponse<{ reports: Report[] }>;
+      if (!response.ok) throw new Error(result.message || "Could not load your reports.");
+      setMyReports(result.data?.reports ?? []);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not load your reports.");
+    } finally {
+      setLoading(false);
+    }
+  }, [authenticatedFetch, user]);
+
+  useEffect(() => {
+    if (view !== "my-reports") return;
+    const timer = window.setTimeout(loadMyReports, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadMyReports, view]);
 
   useEffect(() => {
     if (!placeSearchActive || locationLabel.trim().length < 2) {
@@ -139,10 +180,10 @@ export function LocavaApp() {
     const timer = window.setTimeout(async () => {
       setPlaceSearchLoading(true);
       try {
-        const response = await fetch("/api/places/autocomplete", {
+        const response = await authenticatedFetch("/api/places/autocomplete", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ input: locationLabel, sessionToken, ...coords }),
+          body: JSON.stringify({ input: locationLabel, sessionToken, ...currentCoords }),
         });
         const result = await response.json() as ApiResponse<{ suggestions: PlaceSuggestion[] }>;
         setPlaceSuggestions(response.ok ? result.data?.suggestions ?? [] : []);
@@ -153,7 +194,7 @@ export function LocavaApp() {
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [coords, locationLabel, placeSearchActive, sessionToken]);
+  }, [authenticatedFetch, currentCoords, locationLabel, placeSearchActive, sessionToken]);
 
   function beginPlaceSearch() {
     if (!sessionToken) setSessionToken(crypto.randomUUID());
@@ -165,7 +206,7 @@ export function LocavaApp() {
     setPlaceSuggestions([]);
     setLocationLabel(suggestion.text);
     try {
-      const response = await fetch("/api/places/details", {
+      const response = await authenticatedFetch("/api/places/details", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ placeId: suggestion.placeId, sessionToken }),
@@ -228,16 +269,14 @@ export function LocavaApp() {
       setLocationLabel("");
       setPlaceSuggestions([]);
     }
+    setCoords(null);
+    setLocationSource(null);
     requestLocation();
   }
 
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" });
-    setUser(null);
-    setReports([]);
-    setSelected(null);
-    setView("feed");
-    setAuthStep("email");
+    resetSession();
   }
 
   async function createReport(event: FormEvent) {
@@ -249,7 +288,7 @@ export function LocavaApp() {
     }
     setLoading(true);
     try {
-      const response = await fetch("/api/reports", {
+      const response = await authenticatedFetch("/api/reports", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ title, description, locationLabel, ...coords }),
@@ -273,11 +312,12 @@ export function LocavaApp() {
     if (!report.isOwner) return;
     setLoading(true);
     try {
-      const response = await fetch(`/api/reports/${report.id}`, { method: "DELETE" });
+      const response = await authenticatedFetch(`/api/reports/${report.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete this report.");
       setReports((current) => current.filter((item) => item.id !== report.id));
+      setMyReports((current) => current.filter((item) => item.id !== report.id));
       setSelected(null);
-      setView("feed");
+      setView(detailReturn);
       setNotice("Your report has been deleted.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not delete this report.");
@@ -289,10 +329,11 @@ export function LocavaApp() {
   async function openReport(report: Report) {
     setLoading(true);
     try {
-      const response = await fetch(`/api/reports/${report.id}`);
+      const response = await authenticatedFetch(`/api/reports/${report.id}`);
       const result = await response.json() as ApiResponse<{ report: Report }>;
       if (!response.ok || !result.data?.report) throw new Error(result.message || "Could not load this update.");
       setSelected({ ...report, ...result.data.report });
+      setDetailReturn(view === "my-reports" ? "my-reports" : "feed");
       setView("detail");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not load this update.");
@@ -347,7 +388,8 @@ export function LocavaApp() {
       <header className="topbar">
         <button className="brand-lockup brand-button" onClick={() => { setView("feed"); setSelected(null); }}><span className="brand-mark">L</span><span>Locava</span></button>
         <div className="top-actions">
-          <div className="location-chip"><span className="live-dot" /> {locationState === "ready" ? "Location active" : "Location unavailable"}</div>
+          <div className="location-chip"><span className="live-dot" /> {currentCoords ? "Location active" : "Location unavailable"}</div>
+          <button className={`my-reports-link ${view === "my-reports" ? "active" : ""}`} onClick={() => { setSelected(null); setView("my-reports"); }}>My reports</button>
           <button className="avatar" aria-label="Sign out" title={`Sign out ${user.email}`} onClick={() => void signOut()}>{user.email.slice(0, 2)}</button>
         </div>
       </header>
@@ -356,21 +398,22 @@ export function LocavaApp() {
         <div className="feed-layout">
           <section className="feed-main">
             <div className="feed-heading">
-              <div><p className="eyebrow">Live around you</p><h1>Nearby updates</h1><p>Fresh reports from people in your area. Every update disappears after one hour.</p></div>
+              <div><p className="eyebrow">Live around you</p><h1>{currentCoords ? "Nearby updates" : "Recent updates"}</h1><p>{currentCoords ? "Fresh reports from people in your area." : "The newest reports are shown until you enable your location."} Every update disappears after one hour.</p></div>
               <button className="primary-button report-cta" onClick={() => setView("report")}><span>＋</span> Report a location</button>
             </div>
-            <div className="filter-row">
+            {!currentCoords && <div className={`location-permission-card ${locationState === "denied" ? "denied" : ""}`}><span className="permission-icon">⌖</span><div><b>{locationState === "denied" ? "Location access is turned off" : "See reports closest to you"}</b><p>{locationState === "denied" ? "Enable location permission in your browser settings, then try again." : "Grant access to your current location to sort updates by distance."}</p></div><button disabled={locationState === "loading"} onClick={useCurrentLocation}>{locationState === "loading" ? "Locating…" : "Allow location"}</button></div>}
+            {currentCoords ? <div className="filter-row">
               <div className="radius-control"><span>Show within</span>{[1, 5, 10, 25, 50].map((value) => <button key={value} onClick={() => setRadius(value)} className={radius === value ? "active" : ""}>{value} km</button>)}</div>
               <button className="refresh-button" onClick={loadReports}>↻ <span>Refresh</span></button>
-            </div>
+            </div> : <div className="filter-row recent-filter"><span>Showing the most recent active reports</span><button className="refresh-button" onClick={loadReports}>↻ <span>Refresh</span></button></div>}
             {notice && <button className="notice" onClick={() => setNotice("")}>{notice}<span>×</span></button>}
-            <div className="results-meta"><span><b>{visibleReports.length} updates</b> within {radius} km</span><span className="updated-now"><i /> Updated just now</span></div>
+            <div className="results-meta"><span><b>{visibleReports.length} updates</b>{currentCoords ? ` within ${radius} km` : " sorted by newest"}</span><span className="updated-now"><i /> Updated just now</span></div>
             <div className="report-list" aria-busy={loading}>
               {!loading && visibleReports.length === 0 && <div className="empty-state"><span>⌖</span><h2>No live updates nearby</h2><p>Be the first to share something useful in your area.</p><button onClick={() => setView("report")}>Create an update</button></div>}
               {visibleReports.map((report) => (
                 <button className="report-card" key={report.id} onClick={() => void openReport(report)}>
                   <div className="report-icon"><span>⌖</span></div>
-                  <div className="report-copy"><div className="report-title-row"><h2>{report.title}</h2><span className="time-left">{timeLeft(report.expiresAt)}</span></div><p>{report.description}</p><div className="report-meta"><span>⌖ {report.locationLabel}</span><span>•</span><span>{report.distanceKm?.toFixed(1) ?? "—"} km away</span><span>•</span><span>{timeAgo(report.createdAt)}</span></div></div>
+                  <div className="report-copy"><div className="report-title-row"><h2>{report.title}</h2><span className="time-left">{timeLeft(report.expiresAt)}</span></div>{report.description && <p>{report.description}</p>}<div className="report-meta"><span>⌖ {report.locationLabel}</span><span>•</span><span>{report.distanceKm?.toFixed(1) ?? "—"} km away</span><span>•</span><span>{timeAgo(report.createdAt)}</span></div></div>
                   <span className="chevron">›</span>
                 </button>
               ))}
@@ -383,14 +426,25 @@ export function LocavaApp() {
         </div>
       )}
 
+      {view === "my-reports" && (
+        <section className="my-reports-page">
+          <div className="my-reports-heading"><div><p className="eyebrow">Your activity</p><h1>My reported locations</h1><p>Review every location you have reported, including updates that have expired.</p></div><button className="primary-button" onClick={() => setView("report")}>＋ New report</button></div>
+          {notice && <button className="notice" onClick={() => setNotice("")}>{notice}<span>×</span></button>}
+          <div className="my-report-list" aria-busy={loading}>
+            {!loading && myReports.length === 0 && <div className="empty-state"><span>⌖</span><h2>You haven’t reported a location yet</h2><p>Your reports will appear here after you publish them.</p><button onClick={() => setView("report")}>Create your first report</button></div>}
+            {myReports.map((report) => <article className="my-report-card" key={report.id}><div className="my-report-icon">⌖</div><div className="my-report-copy"><div className="my-report-title"><h2>{report.title}</h2><span className={report.isExpired ? "report-status expired" : "report-status"}>{report.isExpired ? "Expired" : "Active"}</span></div>{report.description && <p>{report.description}</p>}<small>{report.locationLabel} · {timeAgo(report.createdAt)}</small></div><div className="my-report-actions"><button onClick={() => void openReport(report)}>View</button><button className="danger" disabled={loading} onClick={() => void deleteReport(report)}>Delete</button></div></article>)}
+          </div>
+        </section>
+      )}
+
       {view === "detail" && selected && (
         <section className="detail-page">
-          <button className="back-button" onClick={() => setView("feed")}>← Back to updates</button>
+          <button className="back-button" onClick={() => setView(detailReturn)}>← Back to {detailReturn === "my-reports" ? "my reports" : "updates"}</button>
           <div className="detail-grid">
             <article className="detail-card">
-              <div className="detail-status"><span className="status-pill"><i /> Active report</span><span>{timeLeft(selected.expiresAt)}</span></div>
+              <div className="detail-status"><span className={`status-pill ${selected.isExpired ? "expired" : ""}`}><i /> {selected.isExpired ? "Expired report" : "Active report"}</span><span>{selected.isExpired ? "No longer in the live feed" : timeLeft(selected.expiresAt)}</span></div>
               <h1>{selected.title}</h1>
-              <p className="detail-description">{selected.description}</p>
+              {selected.description && <p className="detail-description">{selected.description}</p>}
               <dl><div><dt>Location</dt><dd>{selected.locationLabel}</dd></div><div><dt>Reported</dt><dd>{timeAgo(selected.createdAt)}</dd></div><div><dt>Distance</dt><dd>{selected.distanceKm?.toFixed(1) ?? "—"} km away</dd></div><div><dt>Expires</dt><dd>{new Date(selected.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</dd></div></dl>
               <div className="detail-actions"><a className="primary-button" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${selected.latitude},${selected.longitude}`}>Open in Google Maps ↗</a>{selected.isOwner && <button className="delete-button" disabled={loading} onClick={() => deleteReport(selected)}>Delete report</button>}</div>
             </article>
@@ -406,7 +460,7 @@ export function LocavaApp() {
             <div className="form-intro"><p className="eyebrow">Share what you see</p><h1>Report a location</h1><p>Help people nearby with a clear, current update. Your report will automatically expire after one hour.</p><div className="posting-limit"><span>◷</span><div><b>5 updates per day</b><small>This keeps Locava useful and reduces spam.</small></div></div></div>
             <form className="report-form" onSubmit={createReport}>
               <label>Title<input maxLength={70} required placeholder="e.g. Traffic building up near the junction" value={title} onChange={(e) => setTitle(e.target.value)} /><small>{title.length}/70</small></label>
-              <label>What’s happening?<textarea maxLength={300} required rows={5} placeholder="Add a clear, useful description…" value={description} onChange={(e) => setDescription(e.target.value)} /><small>{description.length}/300</small></label>
+              <label>What’s happening? <span className="optional-label">Optional</span><textarea maxLength={300} rows={5} placeholder="Add a clear, useful description if needed…" value={description} onChange={(e) => setDescription(e.target.value)} /><small>{description.length}/300</small></label>
               <div className="place-field">
                 <label htmlFor="location-name">Location name</label>
                 <div className="place-input-wrap">
