@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Notice } from "./notice";
+import type { ApiResponse } from "./types";
 import { useAuthenticatedFetch } from "./use-authenticated-fetch";
 import { useLocation } from "./use-location";
 import { usePushNotifications } from "./use-push-notifications";
@@ -13,7 +14,7 @@ export function NotificationSettingsPage({ initialPreferences }: { initialPrefer
   const [notice, setNotice] = useState("");
   const [isSavingEmail, setIsSavingEmail] = useState(false);
   const authenticatedFetch = useAuthenticatedFetch();
-  const push = usePushNotifications(setNotice, authenticatedFetch);
+  const push = usePushNotifications(initialPreferences.pushEnabled, setNotice, authenticatedFetch);
   const location = useLocation(setNotice, authenticatedFetch);
   const hasStoredLocation = initialPreferences.hasStoredLocation || location.state === "ready";
 
@@ -26,8 +27,9 @@ export function NotificationSettingsPage({ initialPreferences }: { initialPrefer
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ emailEnabled: nextValue }),
       });
-      if (!response.ok) throw new Error("Could not update email notifications.");
-      setEmailEnabled(nextValue);
+      const result = (await response.json()) as ApiResponse<{ emailEnabled: boolean }>;
+      if (!response.ok || !result.data) throw new Error(result.message || "Could not update email notifications.");
+      setEmailEnabled(result.data.emailEnabled);
       setNotice(`Email notifications ${nextValue ? "enabled" : "disabled"}.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not update email notifications.");
@@ -53,8 +55,8 @@ export function NotificationSettingsPage({ initialPreferences }: { initialPrefer
           subscribeLabel={hasStoredLocation ? "Update location" : "Save current location"}
           onToggle={location.requestCurrentLocation}
         />
-        <PreferenceCard title="Email notifications" description="Receive an email when a new report is posted within your notification radius." isEnabled={emailEnabled} isLoading={isSavingEmail} onToggle={() => void toggleEmail()} />
-        <PreferenceCard title="Push notifications" description="Receive an immediate notification in this browser, even when Locava is not open." isEnabled={isPushEnabled} isLoading={push.state === "loading"} isDisabled={push.state === "unsupported" || push.state === "denied" || !hasStoredLocation} onToggle={() => void (isPushEnabled ? push.disable() : push.enable())} />
+        <PreferenceCard title="Email notifications" description="Receive an email when a new report is posted within your notification radius." isEnabled={emailEnabled} isLoading={isSavingEmail} enabledLabel="Email subscribed" disabledLabel="Email unsubscribed" onToggle={() => void toggleEmail()} />
+        <PreferenceCard title="Push notifications" description="Receive an immediate notification in this browser, even when Locava is not open." isEnabled={isPushEnabled} isLoading={push.state === "loading"} isDisabled={push.state === "unsupported" || push.state === "denied" || !hasStoredLocation} enabledLabel="This browser is subscribed" disabledLabel={push.state === "denied" ? "Blocked in browser settings" : push.state === "unsupported" ? "Not supported by this browser" : "This browser is unsubscribed"} onToggle={() => void (isPushEnabled ? push.disable() : push.enable())} />
       </div>
     </section>
   );

@@ -50,5 +50,11 @@ export function useLocation(onNotice: (message: string) => void, authenticatedFe
     setState("ready");
   }
 
-  return { coordinates, currentCoordinates, state, source, requestCurrentLocation, selectCoordinates };
+  function clearCoordinates() {
+    setCoordinates(null);
+    setSource(null);
+    setState("idle");
+  }
+
+  return { coordinates, currentCoordinates, state, source, requestCurrentLocation, selectCoordinates, clearCoordinates };
 }

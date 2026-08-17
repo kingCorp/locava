@@ -27,18 +27,20 @@ export function NewReportPage() {
   });
 
   function requestCurrentLocation() {
-    if (location.source === "place") {
-      setLocationLabel("");
-      places.clearSuggestions();
-    }
+    setLocationLabel("Current location");
+    places.clearSuggestions();
     location.requestCurrentLocation();
+  }
+
+  function changeLocationLabel(value: string) {
+    if (location.source) location.clearCoordinates();
+    places.changeLabel(value);
   }
 
   async function createReport(event: FormEvent) {
     event.preventDefault();
     if (!location.coordinates) {
-      setNotice("Allow your location so Locava can place this update correctly.");
-      requestCurrentLocation();
+      setNotice("Select a suggested place or use your current location before publishing.");
       return;
     }
     setIsSubmitting(true);
@@ -74,7 +76,7 @@ export function NewReportPage() {
       notice={notice}
       onTitleChange={setTitle}
       onDescriptionChange={setDescription}
-      onLocationLabelChange={places.changeLabel}
+      onLocationLabelChange={changeLocationLabel}
       onLocationFocus={places.beginSearch}
       onSelectPlace={(suggestion: PlaceSuggestion) => void places.selectPlace(suggestion)}
       onRequestLocation={requestCurrentLocation}

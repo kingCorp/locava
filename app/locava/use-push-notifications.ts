@@ -8,8 +8,12 @@ function applicationServerKey(value: string) {
   return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
-export function usePushNotifications(onNotice: (message: string) => void, authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
-  const [state, setState] = useState<PushState>("loading");
+export function usePushNotifications(
+  initialEnabled: boolean,
+  onNotice: (message: string) => void,
+  authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+) {
+  const [state, setState] = useState<PushState>(initialEnabled ? "enabled" : "loading");
 
   useEffect(() => {
     async function inspectSubscription() {
@@ -61,17 +65,17 @@ export function usePushNotifications(onNotice: (message: string) => void, authen
   async function disable() {
     setState("loading");
     try {
-      if ("serviceWorker" in navigator) {
-        const registration = await navigator.serviceWorker.getRegistration("/sw.js");
-        const subscription = await registration?.pushManager.getSubscription();
-        await subscription?.unsubscribe();
-      }
       const response = await authenticatedFetch("/api/notifications/preferences", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ pushEnabled: false }),
       });
       if (!response.ok) throw new Error("Could not disable push notifications.");
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+        const subscription = await registration?.pushManager.getSubscription();
+        await subscription?.unsubscribe();
+      }
       setState("available");
       onNotice("Push notifications have been disabled.");
     } catch (error) {

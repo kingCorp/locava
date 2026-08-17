@@ -11,10 +11,10 @@ export default async function HomePage() {
   if (!session) redirect("/login");
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { latitude: true, longitude: true },
+    select: { latitude: true, longitude: true, pushNotifications: true },
   });
   const storedLocation = user?.latitude != null && user.longitude != null
     ? { latitude: user.latitude, longitude: user.longitude }
     : null;
-  return <FeedPage initialCoordinates={storedLocation} />;
+  return <FeedPage initialCoordinates={storedLocation} initialPushEnabled={user?.pushNotifications ?? false} />;
 }

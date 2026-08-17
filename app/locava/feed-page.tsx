@@ -9,13 +9,13 @@ import { useReportFeed } from "./use-report-feed";
 import { usePushNotifications } from "./use-push-notifications";
 import type { Coordinates } from "./types";
 
-export function FeedPage({ initialCoordinates }: { initialCoordinates: Coordinates | null }) {
+export function FeedPage({ initialCoordinates, initialPushEnabled }: { initialCoordinates: Coordinates | null; initialPushEnabled: boolean }) {
   const [notice, setNotice] = useState("");
   const router = useRouter();
   const authenticatedFetch = useAuthenticatedFetch();
   const location = useLocation(setNotice, authenticatedFetch, initialCoordinates);
   const feed = useReportFeed(location.currentCoordinates, setNotice, authenticatedFetch);
-  const push = usePushNotifications(setNotice, authenticatedFetch);
+  const push = usePushNotifications(initialPushEnabled, setNotice, authenticatedFetch);
 
   async function changeRadius(radius: number | null) {
     feed.setRadius(radius);
