@@ -17,7 +17,7 @@ Locava is a Next.js application for authenticated users to share temporary commu
 
 Copy `.env.example` to `.env.local` and configure every value. Keep `.env.local` private.
 
-The Resend testing sender `onboarding@resend.dev` only delivers to the email associated with the Resend account. Configure a verified domain and update `EMAIL_FROM` before accepting public users.
+OTP email is sent through the SMTP account configured in `.env.local`. Gmail users must use a Google App Password rather than their normal account password. For higher-volume production delivery, use a transactional SMTP provider and a domain with SPF, DKIM, and DMARC configured.
 
 ## Local setup
 

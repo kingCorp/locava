@@ -11,13 +11,14 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@types/nodemailer": "^8.0.1",
     "drizzle-orm": "^0.45.2",
     "jose": "^6.2.9",
     "next": "^16.3.1",
+    "nodemailer": "^9.0.5",
     "postgres": "^3.4.9",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "resend": "^6.20.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
