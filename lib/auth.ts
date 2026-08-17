@@ -1,9 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { jwtVerify, SignJWT } from "jose";
-import { db } from "../db";
-import { refreshTokens, users } from "../db/schema";
+import { prisma } from "./prisma";
 
 const ACCESS_COOKIE = "locava_session";
 const REFRESH_COOKIE = "locava_trusted_device";
@@ -47,10 +45,12 @@ async function setAccessCookie(user: SessionUser) {
 
 export async function createSession(user: SessionUser) {
   const refreshToken = randomBytes(32).toString("base64url");
-  await db.insert(refreshTokens).values({
-    userId: user.id,
-    tokenHash: hashRefreshToken(refreshToken),
-    expiresAt: new Date(Date.now() + REFRESH_DURATION_SECONDS * 1000),
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashRefreshToken(refreshToken),
+      expiresAt: new Date(Date.now() + REFRESH_DURATION_SECONDS * 1000),
+    },
   });
 
   const store = await cookies();
@@ -62,13 +62,16 @@ export async function clearSession() {
   const store = await cookies();
   const refreshToken = store.get(REFRESH_COOKIE)?.value;
   if (refreshToken) {
-    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.tokenHash, hashRefreshToken(refreshToken)), isNull(refreshTokens.revokedAt)));
+    await prisma.refreshToken.updateMany({
+      where: { tokenHash: hashRefreshToken(refreshToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
   store.set(ACCESS_COOKIE, "", cookieOptions(0));
   store.set(REFRESH_COOKIE, "", cookieOptions(0));
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+export async function getSession({ renew = true }: { renew?: boolean } = {}): Promise<SessionUser | null> {
   const store = await cookies();
   const accessToken = store.get(ACCESS_COOKIE)?.value;
   if (accessToken) {
@@ -82,23 +85,26 @@ export async function getSession(): Promise<SessionUser | null> {
 
   const refreshToken = store.get(REFRESH_COOKIE)?.value;
   if (!refreshToken) return null;
-  const [trustedDevice] = await db.select({ tokenId: refreshTokens.id, userId: users.id, email: users.email })
-    .from(refreshTokens)
-    .innerJoin(users, eq(refreshTokens.userId, users.id))
-    .where(and(eq(refreshTokens.tokenHash, hashRefreshToken(refreshToken)), isNull(refreshTokens.revokedAt), gt(refreshTokens.expiresAt, new Date())))
-    .limit(1);
+  const trustedDevice = await prisma.refreshToken.findFirst({
+    where: { tokenHash: hashRefreshToken(refreshToken), revokedAt: null, expiresAt: { gt: new Date() } },
+    select: { id: true, user: { select: { id: true, email: true } } },
+  });
 
   if (!trustedDevice) {
-    store.set(ACCESS_COOKIE, "", cookieOptions(0));
-    store.set(REFRESH_COOKIE, "", cookieOptions(0));
+    if (renew) {
+      store.set(ACCESS_COOKIE, "", cookieOptions(0));
+      store.set(REFRESH_COOKIE, "", cookieOptions(0));
+    }
     return null;
   }
 
-  const user = { id: trustedDevice.userId, email: trustedDevice.email };
-  await Promise.all([
-    db.update(refreshTokens).set({ lastUsedAt: new Date() }).where(eq(refreshTokens.id, trustedDevice.tokenId)),
-    setAccessCookie(user),
-  ]);
+  const user = trustedDevice.user;
+  if (renew) {
+    await Promise.all([
+      prisma.refreshToken.update({ where: { id: trustedDevice.id }, data: { lastUsedAt: new Date() } }),
+      setAccessCookie(user),
+    ]);
+  }
   return user;
 }
 

@@ -1,9 +1,7 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
-import { db } from "../../../../db";
-import { otpCodes, users } from "../../../../db/schema";
 import { writeAudit } from "../../../../lib/audit";
 import { createSession, isSameOrigin } from "../../../../lib/auth";
 import { otpMatches } from "../../../../lib/otp";
+import { prisma } from "../../../../lib/prisma";
 import { apiSuccess, jsonError } from "../../../../lib/request";
 import { emailSchema, otpSchema, readJson } from "../../../../lib/validation";
 
@@ -17,20 +15,28 @@ export async function POST(request: Request) {
   if (!emailResult.success || !codeResult.success) return jsonError("Enter the six-digit code sent to your email.", 400);
   const email = emailResult.data;
 
-  const [otp] = await db.select().from(otpCodes).where(and(eq(otpCodes.email, email), isNull(otpCodes.consumedAt), gt(otpCodes.expiresAt, new Date()))).orderBy(desc(otpCodes.createdAt)).limit(1);
+  const otp = await prisma.otpCode.findFirst({
+    where: { email, consumedAt: null, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+  });
   if (!otp || otp.attempts >= 5) return jsonError("That code is invalid or has expired.", 401);
 
   if (!otpMatches(email, codeResult.data, otp.codeHash)) {
-    await db.update(otpCodes).set({ attempts: sql`${otpCodes.attempts} + 1`, consumedAt: otp.attempts >= 4 ? new Date() : null }).where(eq(otpCodes.id, otp.id));
+    await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 }, consumedAt: otp.attempts >= 4 ? new Date() : null } });
     await writeAudit({ request, action: "auth.otp_failed", entityType: "otp", entityId: otp.id, actorEmail: email, metadata: { reason: "invalid_code" } });
     return jsonError("That code is invalid or has expired.", 401);
   }
 
-  const user = await db.transaction(async (tx) => {
-    const consumed = await tx.update(otpCodes).set({ consumedAt: new Date() }).where(and(eq(otpCodes.id, otp.id), isNull(otpCodes.consumedAt))).returning({ id: otpCodes.id });
-    if (!consumed.length) throw new Error("OTP already used");
-    const [verifiedUser] = await tx.insert(users).values({ email, emailVerifiedAt: new Date() }).onConflictDoUpdate({ target: users.email, set: { emailVerifiedAt: new Date(), updatedAt: new Date() } }).returning({ id: users.id, email: users.email });
-    return verifiedUser;
+  const user = await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const consumed = await tx.otpCode.updateMany({ where: { id: otp.id, consumedAt: null }, data: { consumedAt: now } });
+    if (!consumed.count) throw new Error("OTP already used");
+    return tx.user.upsert({
+      where: { email },
+      create: { email, emailVerifiedAt: now },
+      update: { emailVerifiedAt: now, updatedAt: now },
+      select: { id: true, email: true },
+    });
   });
 
   await createSession(user);

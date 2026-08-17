@@ -6,7 +6,7 @@ Locava is a Next.js application for authenticated users to share temporary commu
 
 - Passwordless email authentication with six-digit, single-use OTPs
 - Short-lived JWT access sessions with 30-day trusted-device refresh tokens
-- PostgreSQL persistence with Drizzle ORM and migrations
+- PostgreSQL persistence with Prisma ORM
 - Protected report collection and detail API routes
 - Report ownership enforcement and soft deletion
 - Google Places location suggestions

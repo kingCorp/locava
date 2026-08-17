@@ -1,0 +1,85 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ReportFormView } from "./report-form-view";
+import type { ApiResponse, PlaceSuggestion, Report } from "./types";
+import { useAuthenticatedFetch } from "./use-authenticated-fetch";
+import { useLocation } from "./use-location";
+import { usePlaceSearch } from "./use-place-search";
+
+export function NewReportPage() {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [locationLabel, setLocationLabel] = useState("");
+  const [notice, setNotice] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const router = useRouter();
+  const authenticatedFetch = useAuthenticatedFetch();
+  const location = useLocation(setNotice);
+  const places = usePlaceSearch({
+    locationLabel,
+    currentCoordinates: location.currentCoordinates,
+    authenticatedFetch,
+    onLabelChange: setLocationLabel,
+    onPlaceSelected: location.selectCoordinates,
+    onNotice: setNotice,
+  });
+
+  function requestCurrentLocation() {
+    if (location.source === "place") {
+      setLocationLabel("");
+      places.clearSuggestions();
+    }
+    location.requestCurrentLocation();
+  }
+
+  async function createReport(event: FormEvent) {
+    event.preventDefault();
+    if (!location.coordinates) {
+      setNotice("Allow your location so Locava can place this update correctly.");
+      requestCurrentLocation();
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const response = await authenticatedFetch("/api/reports", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, description, locationLabel, ...location.coordinates }),
+      });
+      const result = (await response.json()) as ApiResponse<{ report: Report }>;
+      if (!response.ok || !result.data?.report) throw new Error(result.message || "Could not publish this update.");
+      router.push(`/reports/${result.data.report.id}`);
+      router.refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not publish this update.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <ReportFormView
+      title={title}
+      description={description}
+      locationLabel={locationLabel}
+      coordinates={location.coordinates}
+      locationState={location.state}
+      locationSource={location.source}
+      suggestions={places.suggestions}
+      isPlaceSearchActive={places.isActive}
+      isPlaceSearchLoading={places.isLoading}
+      isSubmitting={isSubmitting}
+      notice={notice}
+      onTitleChange={setTitle}
+      onDescriptionChange={setDescription}
+      onLocationLabelChange={places.changeLabel}
+      onLocationFocus={places.beginSearch}
+      onSelectPlace={(suggestion: PlaceSuggestion) => void places.selectPlace(suggestion)}
+      onRequestLocation={requestCurrentLocation}
+      onSubmit={(event) => void createReport(event)}
+      onBack={() => router.push("/")}
+    />
+  );
+}

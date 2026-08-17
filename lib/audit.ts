@@ -1,5 +1,5 @@
-import { db } from "../db";
-import { auditLogs } from "../db/schema";
+import { Prisma } from "../generated/prisma/client";
+import { prisma } from "./prisma";
 import { requestContext } from "./request";
 
 type AuditInput = {
@@ -14,13 +14,15 @@ type AuditInput = {
 
 export async function writeAudit(input: AuditInput) {
   const context = requestContext(input.request);
-  await db.insert(auditLogs).values({
-    action: input.action,
-    entityType: input.entityType,
-    entityId: input.entityId,
-    actorUserId: input.actorUserId,
-    actorEmail: input.actorEmail,
-    metadata: input.metadata ?? {},
-    ...context,
+  await prisma.auditLog.create({
+    data: {
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+      ...context,
+    },
   });
 }
