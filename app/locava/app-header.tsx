@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "./types";
+import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
 
 export function AppHeader({ user }: { user: User }) {
@@ -19,7 +20,7 @@ export function AppHeader({ user }: { user: User }) {
     <>
       <header className="topbar">
         <Link className="brand-lockup brand-button" href="/" aria-label="Locava home">
-          <span className="brand-mark">L</span><span className="brand-name">Locava</span>
+          <BrandMark priority /><span className="brand-name">Locava</span>
         </Link>
         <div className="top-actions">
           <nav className="desktop-nav" aria-label="Main navigation">

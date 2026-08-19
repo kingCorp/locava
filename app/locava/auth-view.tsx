@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
 
 type Props = {
@@ -17,7 +18,7 @@ type Props = {
 };
 
 export function AuthLoading() {
-  return <main className="auth-loading" role="status"><span className="brand-mark">L</span><p>Loading Locava…</p></main>;
+  return <main className="auth-loading" role="status"><BrandMark priority /><p>Loading Locava…</p></main>;
 }
 
 export function AuthView(props: Props) {
@@ -25,7 +26,7 @@ export function AuthView(props: Props) {
   return (
     <main className="access-page">
       <section className="access-card">
-        <div className="brand-lockup"><span className="brand-mark">L</span><span>Locava</span></div>
+        <div className="brand-lockup"><BrandMark priority /><span>Locava</span></div>
         <ThemeToggle className="access-theme-toggle" />
         <div className="access-copy">
           <p className="eyebrow">Your local live feed</p>
