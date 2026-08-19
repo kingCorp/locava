@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ReportFormView } from "./report-form-view";
-import type { ApiResponse, PlaceSuggestion, Report } from "./types";
+import type { ApiResponse, Coordinates, PlaceSuggestion, Report } from "./types";
 import { useAuthenticatedFetch } from "./use-authenticated-fetch";
 import { useLocation } from "./use-location";
 import { usePlaceSearch } from "./use-place-search";
@@ -14,9 +14,34 @@ export function NewReportPage() {
   const [locationLabel, setLocationLabel] = useState("");
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const router = useRouter();
   const authenticatedFetch = useAuthenticatedFetch();
-  const location = useLocation(setNotice, authenticatedFetch);
+
+  async function resolveCurrentAddress(coordinates: Coordinates) {
+    try {
+      const response = await authenticatedFetch("/api/places/reverse-geocode", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(coordinates),
+      });
+      const result = (await response.json()) as ApiResponse<{ address: string }>;
+      if (!response.ok || !result.data?.address) throw new Error(result.message || "Could not find your current address.");
+      setLocationLabel(result.data.address);
+    } catch (error) {
+      setLocationLabel("");
+      setNotice(error instanceof Error ? error.message : "Could not find your current address.");
+    } finally {
+      setIsResolvingAddress(false);
+    }
+  }
+
+  function resetCurrentAddressLookup() {
+    setIsResolvingAddress(false);
+    setLocationLabel("");
+  }
+
+  const location = useLocation(setNotice, authenticatedFetch, null, resolveCurrentAddress, resetCurrentAddressLookup);
   const places = usePlaceSearch({
     locationLabel,
     currentCoordinates: location.currentCoordinates,
@@ -27,7 +52,8 @@ export function NewReportPage() {
   });
 
   function requestCurrentLocation() {
-    setLocationLabel("Current location");
+    setIsResolvingAddress(true);
+    setLocationLabel("Finding current address…");
     places.clearSuggestions();
     location.requestCurrentLocation();
   }
@@ -39,6 +65,10 @@ export function NewReportPage() {
 
   async function createReport(event: FormEvent) {
     event.preventDefault();
+    if (isResolvingAddress) {
+      setNotice("Please wait while we find the address for your current location.");
+      return;
+    }
     if (!location.coordinates) {
       setNotice("Select a suggested place or use your current location before publishing.");
       return;
@@ -72,7 +102,7 @@ export function NewReportPage() {
       suggestions={places.suggestions}
       isPlaceSearchActive={places.isActive}
       isPlaceSearchLoading={places.isLoading}
-      isSubmitting={isSubmitting}
+      isSubmitting={isSubmitting || isResolvingAddress}
       notice={notice}
       onTitleChange={setTitle}
       onDescriptionChange={setDescription}

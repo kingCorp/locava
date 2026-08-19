@@ -1,7 +1,13 @@
 import { useCallback, useState } from "react";
 import type { Coordinates, LocationSource, LocationState } from "./types";
 
-export function useLocation(onNotice: (message: string) => void, authenticatedFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, initialCoordinates: Coordinates | null = null) {
+export function useLocation(
+  onNotice: (message: string) => void,
+  authenticatedFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  initialCoordinates: Coordinates | null = null,
+  onCurrentCoordinates?: (coordinates: Coordinates) => void | Promise<void>,
+  onCurrentLocationFailed?: () => void,
+) {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(initialCoordinates);
   const [state, setState] = useState<LocationState>(initialCoordinates ? "ready" : "idle");
   const [source, setSource] = useState<LocationSource>(initialCoordinates ? "stored" : null);
@@ -10,6 +16,7 @@ export function useLocation(onNotice: (message: string) => void, authenticatedFe
   const requestCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {
       setState("denied");
+      onCurrentLocationFailed?.();
       onNotice("Location access is not supported by this browser.");
       return;
     }
@@ -23,6 +30,7 @@ export function useLocation(onNotice: (message: string) => void, authenticatedFe
         setSource("current");
         setState("ready");
         try {
+          await onCurrentCoordinates?.(current);
           if (authenticatedFetch) {
             const response = await authenticatedFetch("/api/users/location", {
               method: "PUT",
@@ -38,11 +46,12 @@ export function useLocation(onNotice: (message: string) => void, authenticatedFe
       },
       () => {
         setState("denied");
+        onCurrentLocationFailed?.();
         onNotice("Location permission was denied. Allow location access in your browser settings and try again.");
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
-  }, [authenticatedFetch, onNotice]);
+  }, [authenticatedFetch, onCurrentCoordinates, onCurrentLocationFailed, onNotice]);
 
   function selectCoordinates(nextCoordinates: Coordinates) {
     setCoordinates(nextCoordinates);

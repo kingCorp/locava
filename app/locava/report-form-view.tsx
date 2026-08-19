@@ -157,7 +157,7 @@ function PlaceField({
           aria-expanded={suggestions.length > 0}
           aria-controls="place-suggestions"
           autoComplete="off"
-          maxLength={100}
+          maxLength={120}
           required
           placeholder="Search an area, street, or landmark"
           value={label}
