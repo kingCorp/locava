@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
+import { ServiceWorkerRegistration } from "./locava/service-worker-registration";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,6 +13,14 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(origin),
     title: "Locava — What’s happening nearby",
     description: "Share and discover useful location updates around you, right now.",
+    applicationName: "Locava",
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: "Locava",
+    },
+    formatDetection: { telephone: false },
     openGraph: {
       title: "Locava — What’s happening nearby",
       description: "Fresh location updates from people who are already there.",
@@ -27,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <body>
         <Script id="locava-theme" strategy="beforeInteractive">{themeScript}</Script>
+        <ServiceWorkerRegistration />
         {children}
       </body>
     </html>

@@ -1,5 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
+export const OTP_TTL_SECONDS = 60 * 60;
+export const OTP_TTL_MS = OTP_TTL_SECONDS * 1000;
+
 function pepper() {
   const value = process.env.OTP_PEPPER;
   if (!value || value.length < 32) throw new Error("OTP_PEPPER must contain at least 32 characters");

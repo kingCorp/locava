@@ -28,10 +28,15 @@ export async function sendOtpEmail(email: string, code: string) {
 
   await mailTransport().sendMail({
     from,
+    replyTo: from,
     to: email,
     subject: `${code} is your Locava sign-in code`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:32px;color:#15231f"><h1 style="font-size:24px">Your Locava code</h1><p>Enter this one-time code to finish signing in:</p><p style="font-size:34px;font-weight:800;letter-spacing:8px;color:#157b5a">${code}</p><p style="color:#64746d">This code expires in 10 minutes. If you did not request it, you can ignore this email.</p></div>`,
-    text: `Your Locava sign-in code is ${code}. It expires in 10 minutes.`,
+    headers: {
+      "Auto-Submitted": "auto-generated",
+      "X-Auto-Response-Suppress": "All",
+    },
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:32px;color:#15231f"><h1 style="font-size:24px">Your Locava sign-in code</h1><p>Enter this one-time code to finish signing in:</p><p style="font-size:34px;font-weight:800;letter-spacing:8px;color:#157b5a">${code}</p><p style="color:#64746d">This code expires in 1 hour and can only be used once. If you did not request it, you can safely ignore this email.</p></div>`,
+    text: `Your Locava sign-in code is ${code}. It expires in 1 hour and can only be used once. If you did not request it, you can safely ignore this email.`,
   });
 }
 
