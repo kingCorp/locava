@@ -71,6 +71,7 @@ export function usePlaceSearch(options: Options) {
 
   function clearSuggestions() {
     setSuggestions([]);
+    setIsActive(false);
   }
 
   return { suggestions, isActive, isLoading, beginSearch, changeLabel, selectPlace, clearSuggestions };

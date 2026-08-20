@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
+import { InstallPrompt } from "./locava/install-prompt";
 import { ServiceWorkerRegistration } from "./locava/service-worker-registration";
 import "./globals.css";
 
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <Script id="locava-theme" strategy="beforeInteractive">{themeScript}</Script>
         <ServiceWorkerRegistration />
+        <InstallPrompt />
         {children}
       </body>
     </html>

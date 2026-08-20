@@ -1,16 +1,10 @@
 import type { FormEvent } from "react";
-import type {
-  Coordinates,
-  LocationSource,
-  LocationState,
-  PlaceSuggestion,
-} from "./types";
+import type { LocationSource, LocationState, PlaceSuggestion } from "./types";
 
 type Props = {
   title: string;
   description: string;
   locationLabel: string;
-  coordinates: Coordinates | null;
   locationState: LocationState;
   locationSource: LocationSource;
   suggestions: PlaceSuggestion[];
@@ -33,7 +27,6 @@ export function ReportFormView(props: Props) {
     title,
     description,
     locationLabel,
-    coordinates,
     locationState,
     locationSource,
     suggestions,
@@ -89,31 +82,18 @@ export function ReportFormView(props: Props) {
             />
             <small>{description.length}/300</small>
           </label>
-          <fieldset className="m-0 grid gap-4 border-0 p-0">
-            <PlaceField
-              label={locationLabel}
-              suggestions={suggestions}
-              isActive={isPlaceSearchActive}
-              isLoading={isPlaceSearchLoading}
-              onChange={onLocationLabelChange}
-              onFocus={onLocationFocus}
-              onSelect={onSelectPlace}
-            />
-            <div
-              className="flex items-center gap-3 text-[10px] font-extrabold uppercase tracking-widest text-muted"
-              aria-hidden="true"
-            >
-              <span className="h-px flex-1 bg-app-line" />
-              <span>or</span>
-              <span className="h-px flex-1 bg-app-line" />
-            </div>
-            <LocationBox
-              coordinates={coordinates}
-              state={locationState}
-              source={locationSource}
-              onRequest={onRequestLocation}
-            />
-          </fieldset>
+          <PlaceField
+            label={locationLabel}
+            suggestions={suggestions}
+            isActive={isPlaceSearchActive}
+            isLoading={isPlaceSearchLoading}
+            locationState={locationState}
+            locationSource={locationSource}
+            onChange={onLocationLabelChange}
+            onFocus={onLocationFocus}
+            onSelect={onSelectPlace}
+            onRequestLocation={onRequestLocation}
+          />
           {notice && <p className="notice error">{notice}</p>}
           <button
             disabled={isSubmitting}
@@ -133,18 +113,32 @@ function PlaceField({
   suggestions,
   isActive,
   isLoading,
+  locationState,
+  locationSource,
   onChange,
   onFocus,
   onSelect,
+  onRequestLocation,
 }: {
   label: string;
   suggestions: PlaceSuggestion[];
   isActive: boolean;
   isLoading: boolean;
+  locationState: LocationState;
+  locationSource: LocationSource;
   onChange: (value: string) => void;
   onFocus: () => void;
   onSelect: (suggestion: PlaceSuggestion) => void;
+  onRequestLocation: () => void;
 }) {
+  const isLocating = locationState === "loading";
+  const hasCurrentLocation = locationSource === "current";
+  const locationButtonLabel = isLocating
+    ? "Finding your current location"
+    : hasCurrentLocation
+      ? "Update current location"
+      : "Use current location";
+
   return (
     <div className="place-field">
       <label htmlFor="location-name">Location name</label>
@@ -167,6 +161,16 @@ function PlaceField({
         {isLoading && (
           <span className="place-spinner" aria-label="Finding locations" />
         )}
+        <button
+          className={`current-location-button ${hasCurrentLocation ? "active" : ""}`}
+          type="button"
+          disabled={isLocating}
+          aria-label={locationButtonLabel}
+          title={locationState === "denied" ? "Location unavailable. You can search manually." : locationButtonLabel}
+          onClick={onRequestLocation}
+        >
+          {isLocating ? <span className="current-location-spinner" aria-hidden="true" /> : <CurrentLocationIcon />}
+        </button>
       </div>
       {isActive && suggestions.length > 0 && (
         <div
@@ -199,46 +203,12 @@ function PlaceField({
   );
 }
 
-function LocationBox({
-  coordinates,
-  state,
-  source,
-  onRequest,
-}: {
-  coordinates: Coordinates | null;
-  state: LocationState;
-  source: LocationSource;
-  onRequest: () => void;
-}) {
-  const title =
-    state === "loading"
-      ? "Getting your location…"
-      : source === "current"
-        ? "Current location captured"
-        : source === "place"
-          ? "Suggested place selected"
-          : state === "denied"
-            ? "Location permission needed"
-            : "Use your current location";
-  const detail = coordinates
-    ? `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`
-    : state === "denied"
-      ? "Enable location access in your browser settings, then try again."
-      : "Allow Locava to use your current position for this report.";
+function CurrentLocationIcon() {
   return (
-    <div className={`location-box ${state === "ready" ? "ready" : ""}`}>
-      <span className="locate-icon">⌖</span>
-      <div>
-        <b>{title}</b>
-        <small>{detail}</small>
-      </div>
-      <button disabled={state === "loading"} type="button" onClick={onRequest}>
-        {state === "loading"
-          ? "Locating…"
-          : source === "current"
-            ? "Update"
-            : "Allow"}
-      </button>
-    </div>
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.25" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="7.25" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }

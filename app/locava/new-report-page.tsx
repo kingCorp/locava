@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ReportFormView } from "./report-form-view";
 import type { ApiResponse, Coordinates, PlaceSuggestion, Report } from "./types";
@@ -15,6 +15,7 @@ export function NewReportPage() {
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
+  const previousLocationLabelRef = useRef("");
   const router = useRouter();
   const authenticatedFetch = useAuthenticatedFetch();
 
@@ -38,7 +39,7 @@ export function NewReportPage() {
 
   function resetCurrentAddressLookup() {
     setIsResolvingAddress(false);
-    setLocationLabel("");
+    setLocationLabel(previousLocationLabelRef.current);
   }
 
   const location = useLocation(setNotice, authenticatedFetch, null, resolveCurrentAddress, resetCurrentAddressLookup);
@@ -52,6 +53,7 @@ export function NewReportPage() {
   });
 
   function requestCurrentLocation() {
+    previousLocationLabelRef.current = locationLabel;
     setIsResolvingAddress(true);
     setLocationLabel("Finding current address…");
     places.clearSuggestions();
@@ -96,7 +98,6 @@ export function NewReportPage() {
       title={title}
       description={description}
       locationLabel={locationLabel}
-      coordinates={location.coordinates}
       locationState={location.state}
       locationSource={location.source}
       suggestions={places.suggestions}
