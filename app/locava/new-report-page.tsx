@@ -29,9 +29,10 @@ export function NewReportPage() {
       const result = (await response.json()) as ApiResponse<{ address: string }>;
       if (!response.ok || !result.data?.address) throw new Error(result.message || "Could not find your current address.");
       setLocationLabel(result.data.address);
+      setNotice("");
     } catch (error) {
       setLocationLabel("");
-      setNotice(error instanceof Error ? error.message : "Could not find your current address.");
+      throw error instanceof Error ? error : new Error("Could not find your current address.");
     } finally {
       setIsResolvingAddress(false);
     }
@@ -75,12 +76,23 @@ export function NewReportPage() {
       setNotice("Select a suggested place or use your current location before publishing.");
       return;
     }
+    const resolvedLocationLabel = locationLabel.trim();
+    if (!resolvedLocationLabel) {
+      setNotice("Choose a location with an address before publishing.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const response = await authenticatedFetch("/api/reports", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, description, locationLabel, ...location.coordinates }),
+        body: JSON.stringify({
+          title,
+          description,
+          locationLabel: resolvedLocationLabel,
+          latitude: location.coordinates.latitude,
+          longitude: location.coordinates.longitude,
+        }),
       });
       const result = (await response.json()) as ApiResponse<{ report: Report }>;
       if (!response.ok || !result.data?.report) throw new Error(result.message || "Could not publish this update.");

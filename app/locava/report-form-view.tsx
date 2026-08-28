@@ -75,7 +75,7 @@ export function ReportFormView(props: Props) {
             <textarea
               className="placeholder:text-[13px]"
               maxLength={300}
-              rows={5}
+              rows={2}
               placeholder="Add a clear, useful description if needed…"
               value={description}
               onChange={(event) => onDescriptionChange(event.target.value)}
@@ -151,7 +151,7 @@ function PlaceField({
           aria-expanded={suggestions.length > 0}
           aria-controls="place-suggestions"
           autoComplete="off"
-          maxLength={300}
+          maxLength={120}
           required
           placeholder="Search an area, street, or landmark"
           value={label}
@@ -166,10 +166,18 @@ function PlaceField({
           type="button"
           disabled={isLocating}
           aria-label={locationButtonLabel}
-          title={locationState === "denied" ? "Location unavailable. You can search manually." : locationButtonLabel}
+          title={
+            locationState === "denied"
+              ? "Location unavailable. You can search manually."
+              : locationButtonLabel
+          }
           onClick={onRequestLocation}
         >
-          {isLocating ? <span className="current-location-spinner" aria-hidden="true" /> : <CurrentLocationIcon />}
+          {isLocating ? (
+            <span className="current-location-spinner" aria-hidden="true" />
+          ) : (
+            <CurrentLocationIcon />
+          )}
         </button>
       </div>
       {isActive && suggestions.length > 0 && (
@@ -206,9 +214,26 @@ function PlaceField({
 function CurrentLocationIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="3.25" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="12" cy="12" r="7.25" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <circle
+        cx="12"
+        cy="12"
+        r="3.25"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <circle
+        cx="12"
+        cy="12"
+        r="7.25"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M12 2v3M12 19v3M2 12h3M19 12h3"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

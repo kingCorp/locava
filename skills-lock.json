@@ -1,6 +1,18 @@
 {
   "version": 1,
   "skills": {
+    "accessibility-audit": {
+      "source": "accesslint/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/accesslint/skills/accessibility-audit/SKILL.md",
+      "computedHash": "87e88d724a6f06d475e869055e1a231769e7c252c96a830fd0dbdabc6a006207"
+    },
+    "evaluate": {
+      "source": "ghaida/intent",
+      "sourceType": "github",
+      "skillPath": "skills/evaluate/SKILL.md",
+      "computedHash": "b6406a0f51019de784ed67d2befba2bf181cabfa34e59a8d299cf00b25a414ca"
+    },
     "nextjs-app-router-patterns": {
       "source": "wshobson/agents",
       "sourceType": "github",
@@ -12,6 +24,12 @@
       "sourceType": "github",
       "skillPath": "optimized-nextjs-typescript/SKILL.md",
       "computedHash": "1cfd6d976ac071cde9ae8b303a2a26a7800dedf73d1ef0fd1b2dfa9be059d385"
+    },
+    "playwright-testing": {
+      "source": "terminalskills/skills",
+      "sourceType": "github",
+      "skillPath": "skills/playwright-testing/SKILL.md",
+      "computedHash": "c5974a8a736b667b5c5c1ac89a5765aff9070899b3becc531f72eb6db3dd0124"
     },
     "prisma-expert": {
       "source": "sickn33/agentic-awesome-skills",
@@ -25,11 +43,23 @@
       "skillPath": "skills/react-nextjs-development/SKILL.md",
       "computedHash": "f6fccc099580762dc1ffe48d8462c9183f14225a6dd28679cb56a0e5b011669a"
     },
+    "security-guidance": {
+      "source": "owasp/secure-agent-playbook",
+      "sourceType": "github",
+      "skillPath": "plugins/code-security-skills/skills/security-guidance/SKILL.md",
+      "computedHash": "83728aa609eb111058cb2cfc166f6e0884019dfaf1ba2e775d2391980aad0132"
+    },
     "tailwindcss": {
       "source": "mindrally/skills",
       "sourceType": "github",
       "skillPath": "tailwindcss/SKILL.md",
       "computedHash": "b1d95ac9242e613966fb11ed413fd2ff61f04641e4e8c1418e0e8258573fcc68"
+    },
+    "verification-before-completion": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "computedHash": "b529822bdac4b197b180fe12225cff86b930b65910435103c10622df7f041651"
     }
   }
 }

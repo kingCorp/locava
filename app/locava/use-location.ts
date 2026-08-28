@@ -28,9 +28,15 @@ export function useLocation(
         const current = { latitude: coords.latitude, longitude: coords.longitude };
         setCoordinates(current);
         setSource("current");
-        setState("ready");
         try {
           await onCurrentCoordinates?.(current);
+        } catch (error) {
+          onNotice(error instanceof Error ? error.message : "Could not retrieve your current address.");
+        } finally {
+          setState("ready");
+        }
+
+        try {
           if (authenticatedFetch) {
             const response = await authenticatedFetch("/api/users/location", {
               method: "PUT",
@@ -39,7 +45,7 @@ export function useLocation(
             });
             if (!response.ok) throw new Error("Could not save your location.");
           }
-          onNotice("Your current location was saved for nearby alerts.");
+          if (!onCurrentCoordinates) onNotice("Your current location was saved for nearby alerts.");
         } catch (error) {
           onNotice(error instanceof Error ? error.message : "Could not save your location.");
         }
